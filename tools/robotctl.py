@@ -15,11 +15,16 @@ Credentials come from `~/.robot-session.json`, captured once with mitmproxy:
     python3 tools/robotctl.py cmd 696                    # any command number, empty body
     python3 tools/robotctl.py action dance_0002.xml <url> <hash>
     python3 tools/robotctl.py walk 3 8                   # direction 1..4, speed
+    python3 tools/robotctl.py adb on 120                 # ADB and root over USB for 120 minutes
+    python3 tools/robotctl.py adb off
+    python3 tools/robotctl.py say "Hello"                # the robot's own voice
 
 The robot's serial number comes from the `ROBOT_SERIAL` environment variable, or from a
 `.env` file in the repository root (see `.env.example`).
 
-Known commands: 68 Wi-Fi state, 696 device info, 319 play action, 707 move, 4001 "my IP".
+Known commands: 68 Wi-Fi state, 696 device info, 319 play action, 707 move, 4001 "my IP",
+308 ADB and root, 10090 speak. The last two come from the 1.6.0.3 firmware and have not
+been tried on the robot yet; 308 sends no answer, so check it with `adb devices`.
 The robot answers in `/wukong2/<serial>/command_response` with the same command number.
 """
 
@@ -93,6 +98,20 @@ def command_packet(command: int, body: bytes, sequence: int) -> bytes:
     header = integer(1, command) + integer(2, sequence) + integer(3, int(time.time() * 1000))
     message = field(1, header)
     return message + (field(2, body) if body else b'')
+
+
+def adb_body(enable: bool, minutes: int, now: int) -> bytes:
+    """AbdRootRequest: the robot switches both off by itself after end - create."""
+    flag = 1 if enable else 0
+    body = (integer(1, now) + integer(2, now) + integer(3, now + minutes * 60_000)
+            + integer(4, minutes) + integer(5, flag) + integer(6, flag))
+    for allowed in ('install', 'push', 'pull') if enable else ():
+        body += field(7, allowed.encode())
+    return body
+
+
+def say_body(words: str) -> bytes:
+    return field(1, words.encode()) + integer(2, 1)
 
 
 def read_varint(data: bytes, i: int) -> tuple[int, int]:
@@ -245,6 +264,11 @@ def main() -> int:
     elif what == 'walk':
         body = field(1, integer(1, int(sys.argv[2])) + integer(2, int(sys.argv[3])))
         robot.send(707, body, wait=20)
+    elif what == 'adb' and sys.argv[2:3] in (['on'], ['off']):
+        minutes = int(sys.argv[3]) if len(sys.argv) > 3 else 120
+        robot.send(308, adb_body(sys.argv[2] == 'on', minutes, int(time.time() * 1000)), wait=3)
+    elif what == 'say' and len(sys.argv) > 2:
+        robot.send(10090, say_body(sys.argv[2]), wait=20)
     else:
         return print(__doc__) or 1
     robot.close()
