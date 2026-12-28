@@ -23,8 +23,7 @@ The robot's serial number comes from the `ROBOT_SERIAL` environment variable, or
 `.env` file in the repository root (see `.env.example`).
 
 Known commands: 68 Wi-Fi state, 696 device info, 319 play action, 707 move, 4001 "my IP",
-308 ADB and root, 10090 speak. The last two come from the 1.6.0.3 firmware and have not
-been tried on the robot yet; 308 sends no answer, so check it with `adb devices`.
+308 ADB and root, 10090 speak. 308 sends no answer, so check it with `adb devices`.
 The robot answers in `/wukong2/<serial>/command_response` with the same command number.
 """
 
