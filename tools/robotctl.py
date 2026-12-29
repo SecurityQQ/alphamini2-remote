@@ -124,6 +124,21 @@ def read_varint(data: bytes, i: int) -> tuple[int, int]:
             return value, i
 
 
+def take_packet(buffer: bytes) -> tuple[int, bytes, bytes] | None:
+    """Splits the first whole MQTT packet off the buffer: type, body, the rest.
+
+    Every type has to be taken off: a SUBACK left at the front hides all answers behind it.
+    """
+    length = shift = 0
+    for i in range(1, len(buffer)):
+        length |= (buffer[i] & 0x7F) << shift
+        shift += 7
+        if not buffer[i] & 0x80:
+            end = i + 1 + length
+            return (buffer[0] >> 4, buffer[i + 1:end], buffer[end:]) if len(buffer) >= end else None
+    return None
+
+
 class Robot:
     def __init__(self, session: dict):
         mqtt = session['mqtt']
@@ -174,11 +189,10 @@ class Robot:
                 print("брокер закрыл соединение")
                 return
             buffer += chunk
-            while len(buffer) > 2 and buffer[0] >> 4 == 3:
-                length, i = read_varint(buffer, 1)
-                if len(buffer) < i + length:
-                    break
-                packet, buffer = buffer[i:i + length], buffer[i + length:]
+            while taken := take_packet(buffer):
+                kind, packet, buffer = taken
+                if kind != 3:  # only PUBLISH carries data
+                    continue
                 topic_length = (packet[0] << 8) | packet[1]
                 topic = packet[2:2 + topic_length].decode('utf-8', 'ignore')
                 properties, j = read_varint(packet, 2 + topic_length)
@@ -203,11 +217,10 @@ class Robot:
             if not chunk:
                 break
             buffer += chunk
-            while len(buffer) > 2 and buffer[0] >> 4 == 3:  # PUBLISH
-                length, i = read_varint(buffer, 1)
-                if len(buffer) < i + length:
-                    break
-                packet, buffer = buffer[i:i + length], buffer[i + length:]
+            while taken := take_packet(buffer):
+                kind, packet, buffer = taken
+                if kind != 3:  # only PUBLISH carries data
+                    continue
                 topic_length = (packet[0] << 8) | packet[1]
                 topic = packet[2:2 + topic_length].decode('utf-8', 'ignore')
                 properties, j = read_varint(packet, 2 + topic_length)
