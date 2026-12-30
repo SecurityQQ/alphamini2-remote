@@ -25,7 +25,7 @@ WireGuard mode), reading Bluetooth HCI logs and taking the Android app apart.
 
 This unit never opens the SDK port (8800) or ADB, the REST request signature (`x-ubt-sign`)
 is not solved, and text-to-speech goes through a separate transport that is not decoded.
-[PROTOCOL.md](PROTOCOL.md) (in Russian) has the full notes: hardware, ports, the BLE frame
+[PROTOCOL.md](PROTOCOL.md) has the full notes: hardware, ports, the BLE frame
 format, MQTT commands, and every dead end.
 
 ## Setup

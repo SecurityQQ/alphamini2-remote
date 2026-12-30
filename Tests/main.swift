@@ -24,7 +24,7 @@ check(try await link.send(.version) == Reply(version: "stand-in"), "version")
 let list = try await link.send(.listActions)
 check(list.actions.map(\.name) == ["Wave", "Nod", "Bow", "Stretch"], "action list")
 for c: Command in [.playAction("001"), .move(.left, steps: 1), .move(.right, steps: 2), .move(.forward, steps: 3),
-                   .move(.backward, steps: 4), .stopAction, .say("Привет, Alex 👋"), .stopTalking, .eyes("codemao3"),
+                   .move(.backward, steps: 4), .stopAction, .say("Héllo, Alex 👋"), .stopTalking, .eyes("codemao3"),
                    .mouthLamp(.white, breathing: true), .mouthLamp(.red, breathing: false), .mouthLampOff, .stopEverything] {
     check(try await link.send(c) == Reply(), "\(c)")
 }

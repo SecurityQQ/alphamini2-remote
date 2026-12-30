@@ -1,40 +1,40 @@
-# AlphaMini 2 (GLOWK) — как он устроен и как с ним говорить
+# AlphaMini 2 (GLOWK): how it is built and how to talk to it
 
-Результат реверса конкретного экземпляра. Всё ниже либо измерено на живом роботе,
-либо вытащено из его приложения и официального SDK UBTECH. Помечено, что проверено,
-а что нет.
+The result of reverse engineering one particular unit. Everything below was either measured on
+the live robot or taken out of its app and the official UBTECH SDK. It is marked what has been
+checked and what has not.
 
-> Серийник, MAC и IP конкретного робота в репозитории не хранятся: они лежат в `.env`
-> (см. `.env.example`) как `ROBOT_SERIAL`, `ROBOT_MAC`, `ROBOT_IP`. Ниже они обозначены этими именами.
+> The serial number, MAC and IP of the particular robot are not kept in the repository: they are in `.env`
+> (see `.env.example`) as `ROBOT_SERIAL`, `ROBOT_MAC`, `ROBOT_IP`. Below they are referred to by these names.
 
-## 0. Обновление 2026-12-28: ADB, root и речь включаются командами (проверено на роботе)
+## 0. Update 2026-12-28: ADB, root and speech are turned on by commands (checked on the robot)
 
-Источник: декомпиляция официальной прошивки AlphaMini 2 **v1.6.0.3** (публичный CDN UBTECH,
-`WK2-OTA-20260812-V1.6.0.3.zip`, 1 181 357 667 байт). Обе команды проверены на нашем роботе
-с v1.2.0.1: 308 дала ADB, затем `adb root` дал `uid=0`; 10090 проиграла текст (около 0,9 с
-от отправки в TTS до начала воспроизведения, по журналу, один замер). Громкость робота была 0
-(`settings get system volume_music_speaker`), поэтому на слух это не проверено.
+Source: decompilation of the official AlphaMini 2 firmware **v1.6.0.3** (UBTECH's public CDN,
+`WK2-OTA-20260812-V1.6.0.3.zip`, 1,181,357,667 bytes). Both commands were checked on our robot
+with v1.2.0.1: 308 gave ADB, then `adb root` gave `uid=0`; 10090 played the text (about 0.9 s
+from sending to TTS until playback started, from the log, one measurement). The robot's volume was 0
+(`settings get system volume_music_speaker`), so this was not checked by ear.
 
-**1.6.0.3 на этого робота не заливать.** У нас отдельная международная ветка
-(`AlphaMini2_SEA_20261102`, `ro.sys.ubt.country=overseas`), собранная позже китайской 1.6.0.3.
+**Do not flash 1.6.0.3 onto this robot.** Ours is a separate international branch
+(`AlphaMini2_SEA_20261102`, `ro.sys.ubt.country=overseas`), built later than the Chinese 1.6.0.3.
 
-| cmd | что | тело |
+| cmd | what | body |
 |---|---|---|
-| **308** | ADB и root (`AdbRootManagerHandler`) | `{1: id, 2: создано_мс, 3: конец_мс, 4: длительность, 5: adb 0/1, 6: root 0/1, 7: "install" / "push" / "pull"}` |
-| **10090** | сказать текст (`RTAVPlayTtsHandler`) | `{1: текст, 2: isStart}` |
+| **308** | ADB and root (`AdbRootManagerHandler`) | `{1: id, 2: created_ms, 3: end_ms, 4: duration, 5: adb 0/1, 6: root 0/1, 7: "install" / "push" / "pull"}` |
+| **10090** | say a text (`RTAVPlayTtsHandler`) | `{1: text, 2: isStart}` |
 
-- Топик тот же: `/wukong2/<serial>/command`. Команда 316 есть в коде, но в карте MQTT её нет.
-- 308 не отвечает. Проверка: `adb devices`, USB PID меняется с `0007` на `0006`.
-- Срок = (поле 3 − поле 2) в минутах, минимум 3. По истечении робот сам выключает ADB и root.
-- `ro.debuggable=1`, `ro.adb.secure` не задан: подтверждать ключ на экране не нужно.
-- root переводит SELinux в permissive (`ubt.ctrl.authority=1`).
-- Постоянное состояние хранит `/private/ubt_config/switch`: **если файла нет, ADB включается при загрузке**.
-  Таймаут и команда «выключить» создают файл заново.
-- Консоль UART (ttyFIQ0) принимает ввод только при включённом ADB, поэтому UART без ADB
-  скорее всего не поможет. Запасной путь с разборкой: maskrom RK3566.
-- В cmdline ядра зашито `verifiedbootstate=orange`; на роботе `ro.boot.verifiedbootstate`
-  тоже `orange`. Прошивка своего образа не проверялась.
-- На роботе файл `switch` есть, поэтому после перезагрузки ADB выключен: команду 308 надо повторить.
+- The topic is the same: `/wukong2/<serial>/command`. Command 316 exists in the code but is not in the MQTT map.
+- 308 does not reply. To check: `adb devices`; the USB PID changes from `0007` to `0006`.
+- The duration = (field 3 − field 2) in minutes, minimum 3. When it runs out, the robot turns ADB and root off by itself.
+- `ro.debuggable=1`, `ro.adb.secure` is not set: there is no need to confirm the key on the screen.
+- root switches SELinux to permissive (`ubt.ctrl.authority=1`).
+- The persistent state is kept in `/private/ubt_config/switch`: **if the file is missing, ADB is turned on at boot**.
+  The timeout and the "turn off" command create the file again.
+- The UART console (ttyFIQ0) accepts input only when ADB is on, so UART without ADB
+  most likely will not help. The fallback, which needs disassembly: RK3566 maskrom.
+- `verifiedbootstate=orange` is hard-coded in the kernel cmdline; on the robot `ro.boot.verifiedbootstate`
+  is also `orange`. Flashing our own image has not been tried.
+- The `switch` file exists on the robot, so after a reboot ADB is off: command 308 has to be repeated.
 
 ```bash
 python3 tools/robotctl.py adb on 120
@@ -42,108 +42,108 @@ adb devices
 python3 tools/robotctl.py say "Hello"
 ```
 
-## 1. Железо и сеть
+## 1. Hardware and network
 
-| Что | Значение |
+| What | Value |
 |---|---|
-| Модель | UBTECH AlphaMini 2 (кит. 悟空2 / Wukong 2), внутренний префикс сервисов `GLOWK` |
-| Серийник | `$ROBOT_SERIAL` |
-| SoC | Rockchip RK3566 (4×Cortex-A55 1.8 ГГц, Mali-G52, NPU 0.8 TOPS), Android 11 |
-| Питание | PMIC RK809-5 (Rockchip) |
-| Память | LPDDR4 16 Гбит (GDB4CBQN-MK) + **eMMC 32 ГБ** (Phison PTE7A0YJ-32GE) |
-| Wi-Fi / BT | модуль 欧智通 6222B-SRC на **Realtek RTL8822CS**, Wi-Fi 2.4/5 ГГц + **Bluetooth 5.0** |
-| Звук | 4 микрофона в кольцевом массиве + АЦП Everest ES7210 |
-| Экран | два дисплея-«глаза», драйвер подсветки SGM3132 |
-| Плата движения | отдельный MCU **GD32F303** (Cortex-M4): кинематика 14 сервоприводов; RK3566 только отдаёт «какое действие» |
-| Сервоприводы | 14 шт., в каждом GD32E230 + бесколлекторный мотор + магнитный энкодер |
-| Заряд | SGM41575 (1–4 банки Li-Ion, до 5 А) |
+| Model | UBTECH AlphaMini 2 (Chinese: 悟空2 / Wukong 2), internal service prefix `GLOWK` |
+| Serial number | `$ROBOT_SERIAL` |
+| SoC | Rockchip RK3566 (4×Cortex-A55 1.8 GHz, Mali-G52, NPU 0.8 TOPS), Android 11 |
+| Power | PMIC RK809-5 (Rockchip) |
+| Memory | LPDDR4 16 Gbit (GDB4CBQN-MK) + **eMMC 32 GB** (Phison PTE7A0YJ-32GE) |
+| Wi-Fi / BT | 欧智通 6222B-SRC module based on **Realtek RTL8822CS**, Wi-Fi 2.4/5 GHz + **Bluetooth 5.0** |
+| Sound | 4 microphones in a ring array + Everest ES7210 ADC |
+| Screen | two "eye" displays, SGM3132 backlight driver |
+| Motion board | a separate **GD32F303** MCU (Cortex-M4): kinematics of the 14 servos; the RK3566 only tells it "which action" |
+| Servos | 14, each with a GD32E230 + a brushless motor + a magnetic encoder |
+| Charging | SGM41575 (1–4 Li-Ion cells, up to 5 A) |
 | USB | VID `0x2207` (Rockchip), PID `0x0007`, product string `AlphaMini2` |
 | Wi-Fi MAC | `$ROBOT_MAC` |
-| IP | `$ROBOT_IP`, mDNS-имя `Android.local` |
+| IP | `$ROBOT_IP`, mDNS name `Android.local` |
 
-### Порты (полный скан 1–65535)
+### Ports (full scan 1–65535)
 
-Открыты **только 6100 и 6105**. Оба принимают TCP и молчат: съедают 8 МБ данных
-и не отвечают ни на одно из 10 проверенных кадрирований (WebSocket-хендшейк, TLS
-ClientHello, adb `CNXN`, MQTT CONNECT, HTTP/1.0, RTSP, HTTP/2 preface, protobuf с
-префиксом длины BE/LE, base64+`&`, 1 КБ мусора). Это не SDK.
+**Only 6100 and 6105** are open. Both accept TCP and stay silent: they swallow 8 MB of data
+and answer none of the 10 framings tried (WebSocket handshake, TLS
+ClientHello, adb `CNXN`, MQTT CONNECT, HTTP/1.0, RTSP, HTTP/2 preface, protobuf with
+a BE/LE length prefix, base64+`&`, 1 KB of junk). This is not the SDK.
 
-Закрыты (RST): `8800` (SDK WebSocket), `8801` (сервис пакетов/ADB), `5555` (adb),
-`8022` (sshd Termux).
+Closed (RST): `8800` (SDK WebSocket), `8801` (package/ADB service), `5555` (adb),
+`8022` (Termux sshd).
 
 ### mDNS
 
 ```
-_GLOWK_mini_channel_server._tcp  → Android.local:<случайный порт>   (50991, 51164 — меняется при загрузке)
+_GLOWK_mini_channel_server._tcp  → Android.local:<random port>   (50991, 51164: changes at boot)
 _GLOWK_wukong2-service._tcp      → Android.local:12768  (TXT: ip=$ROBOT_IP)
 ```
 
-Оба объявленных порта **закрыты снаружи**: канал-сервер слушает только `127.0.0.1`
-(порт эфемерный и меняется при каждой перезагрузке — это признак bind на loopback).
-То есть робот рекламирует сервисы, которых нет в сети.
+Both advertised ports are **closed from outside**: the channel server listens only on `127.0.0.1`
+(the port is ephemeral and changes at every reboot, which is a sign of a bind to loopback).
+So the robot advertises services that are not on the network.
 
-### Состояние «не привязан» (после unbind)
+### The "not bound" state (after unbind)
 
-Проверено: после отвязки робот **уходит из Wi-Fi целиком** — `$ROBOT_IP` перестаёт
-отвечать на ICMP, в ARP пусто, полный скан подсети его не видит. Сетевых портов в этом
-состоянии **ноль**. Остаётся только BLE (имя `GLOWK_$ROBOT_SERIAL`), плюс, возможно,
-собственная точка доступа (имя SSID на macOS без разрешения на геолокацию не прочитать).
+Checked: after unbinding, the robot **leaves Wi-Fi completely**: `$ROBOT_IP` stops
+answering ICMP, ARP is empty, a full subnet scan does not see it. In this
+state there are **zero** network ports. Only BLE remains (name `GLOWK_$ROBOT_SERIAL`), plus, possibly,
+its own access point (on macOS the SSID name cannot be read without the location permission).
 
-Вывод: отвязка **не открывает** сетевой доступ, а закрывает его. Ценность непривязанного
-состояния в другом — в нём все команды обязаны идти по BLE (приложению больше некуда),
-значит их можно перехватить.
+Conclusion: unbinding **does not open** network access, it closes it. The value of the unbound
+state is different: in it all commands have to go over BLE (the app has no other way),
+so they can be intercepted.
 
 ### USB
 
-Одна конфигурация, один интерфейс — **MTP**. ADB-интерфейса нет (значит отладка
-выключена). На macOS интерфейс держит системный PTP-стек, `libmtp` его не захватывает
-(`libusb_claim_interface() = -3`), поэтому файлы так просто не почитать.
+One configuration, one interface: **MTP**. There is no ADB interface (so debugging
+is off). On macOS the system PTP stack holds the interface and `libmtp` cannot claim it
+(`libusb_claim_interface() = -3`), so files cannot be read that easily.
 
-## 2. Приложение
+## 2. The app
 
-Пакет: **`com.ubttechinc.alpha.mini.wk_robot2_oversea`**, «AI WUKONG ROBOT», версия
-1.2.2 (40). Flutter, собрано **только под 32-битный ARM** (`armeabi-v7a`), требует
+Package: **`com.ubttechinc.alpha.mini.wk_robot2_oversea`**, "AI WUKONG ROBOT", version
+1.2.2 (40). Flutter, built **only for 32-bit ARM** (`armeabi-v7a`), requires
 `android.hardware.bluetooth_le`.
 
-### Облачный API (REST)
+### Cloud API (REST)
 
-Хосты: `apis.ubtrobot.com`, `zxlab-sg.ubtrobot.com`, `assets-new.ubtrobot.com`.
+Hosts: `apis.ubtrobot.com`, `zxlab-sg.ubtrobot.com`, `assets-new.ubtrobot.com`.
 
 ```
 /common-user-server/user/email|google|apple/login, /token/refreshToken
-/wukong2-server/relation/registerRobot      ← это и есть «привязать»
+/wukong2-server/relation/registerRobot      ← this is what "bind" is
 /wukong2-server/relation/getRobots, /unbind, /getBindUsers
 /wukong2-server/ai-setting/*, /task/info, /action/resource/all
-/wukong2-server/uagent/token/create         ← выдача токена AI-агенту
+/wukong2-server/uagent/token/create         ← issues a token to the AI agent
 ```
 
-**В API нет ни одного эндпоинта про ADB, отладку или режим разработчика.**
+**The API has no endpoint at all for ADB, debugging or a developer mode.**
 
-### Каналы управления
+### Control channels
 
-- **Облако: MQTT** (пакет `mqtt5`) + protobuf. Пока робот привязан и онлайн,
-  приложение гоняет команды именно так. Подтверждено экспериментом: за всё время
-  нажатий действий в HCI-логе Bluetooth **ноль** ATT-пакетов.
-- **BLE** (`flutter_blue_plus`) — настройка (сканирование Wi-Fi, передача пароля,
-  привязка), а также отдельные команды вроде выдачи agent-токена.
-- Локального HTTP/WebSocket API у робота нет вообще.
+- **Cloud: MQTT** (the `mqtt5` package) + protobuf. While the robot is bound and online,
+  this is how the app sends commands. Confirmed by experiment: during all the time
+  actions were being pressed, the Bluetooth HCI log had **zero** ATT packets.
+- **BLE** (`flutter_blue_plus`): setup (Wi-Fi scan, passing the password,
+  binding), and also some separate commands such as issuing the agent token.
+- The robot has no local HTTP/WebSocket API at all.
 
-### Чего в приложении нет
+### What the app does not have
 
-Ни строки `USB Debugging`, ни `adb`, ни `tcpip`/`5555` — проверено по всем `classes*.dex`,
-`libapp.so` и ресурсам. Документированный трюк первой Mini (10 тапов по «версии
-Android») в этой сборке **отсутствует**, а не спрятан.
+Not one `USB Debugging` string, no `adb`, no `tcpip`/`5555`: checked across all `classes*.dex`,
+`libapp.so` and the resources. The documented trick of the first Mini (10 taps on the "Android
+version") is **absent** from this build, not hidden.
 
-## 3. Облачный API (перехвачено через прокси)
+## 3. Cloud API (intercepted through a proxy)
 
-Приложение ходит в `https://zxlab-sg.ubtrobot.com` (IP `47.236.252.76`, Alibaba Cloud SG).
-Перехватить удалось только через mitmproxy в режиме **WireGuard**: системный HTTP-прокси iOS
-приложение игнорирует, потому что HTTP-клиент Dart (`dart:io`) не читает настройки прокси.
+The app talks to `https://zxlab-sg.ubtrobot.com` (IP `47.236.252.76`, Alibaba Cloud SG).
+It could be intercepted only through mitmproxy in **WireGuard** mode: the app ignores the iOS
+system HTTP proxy, because Dart's HTTP client (`dart:io`) does not read the proxy settings.
 
-Заголовки каждого запроса:
+Headers of every request:
 
 ```
-authorization:   <токен сессии, 66 символов, URL-encoded>
+authorization:   <session token, 66 characters, URL-encoded>
 x-ubt-sign:      <md5> <timestamp_ms> <nonce> v2
 x-ubt-deviceid:  <device-id>
 x-ubt-appid:     980020080
@@ -153,9 +153,9 @@ langcode:        en
 content-type:    application/json
 ```
 
-Наблюдённые вызовы:
+Calls observed:
 
-| Метод | Путь | Тело |
+| Method | Path | Body |
 |---|---|---|
 | POST | `/wukong2-server/relation/unbind` | `{"robotUserId":"$ROBOT_SERIAL","clearData":1}` |
 | POST | `/wukong2-server/relation/registerRobot` | `{"serialNumber":"$ROBOT_SERIAL"}` |
@@ -164,7 +164,7 @@ content-type:    application/json
 | GET | `/wukong2-server/order/getOrderDetail` | — |
 | GET | `/zxlab-ota-server/version/upgradable…` | — |
 
-Ответ `registerRobot`:
+The `registerRobot` response:
 
 ```json
 {"code":0,"message":"success","data":{
@@ -172,63 +172,63 @@ content-type:    application/json
   "uagentToken":"…", "expireAt":1798777662256, "uagentRefreshToken":"…"}}
 ```
 
-Токен сессии и uagent-токены лежат **вне репозитория**: `~/.robot-session.json` (права 600).
+The session token and the uagent tokens are kept **outside the repository**: `~/.robot-session.json` (mode 600).
 
-Что ещё не разобрано:
+Not worked out yet:
 
-- `x-ubt-sign` — подпись формата `md5 timestamp nonce v2`; алгоритм неизвестен, без него
-  свои запросы к API могут не пройти (надо проверить, требуется ли подпись на самом деле).
-- **Команды действий** (танец, шаг, поворот головы) в перехвате не встречались — их ещё
-  нужно поймать, нажав действия при включённом туннеле.
+- `x-ubt-sign` is a signature of the form `md5 timestamp nonce v2`; the algorithm is unknown, and without it
+  our own requests to the API may fail (it has to be checked whether the signature is really required).
+- **Action commands** (dance, step, head turn) did not appear in the capture; they still
+  have to be caught by pressing actions while the tunnel is on.
 
-## 4. BLE-протокол (главное)
+## 4. BLE protocol (the main part)
 
 ### GATT
 
 ```
-имя:      GLOWK_$ROBOT_SERIAL        (advertising service 07303E62-CB70-38D8-8F5C-40C062145442)
-сервис:   10057E66-28BD-4C3E-A030-08B4982739BC
-  запись: D2F9FF26-AD08-4BD3-8436-9B8F33BDEA76   [read, write]
-  ответы: 7E0DFFA2-C44F-48AC-A39E-3FCE46D9AABB   [indicate]
+name:      GLOWK_$ROBOT_SERIAL        (advertising service 07303E62-CB70-38D8-8F5C-40C062145442)
+service:   10057E66-28BD-4C3E-A030-08B4982739BC
+  write:   D2F9FF26-AD08-4BD3-8436-9B8F33BDEA76   [read, write]
+  replies: 7E0DFFA2-C44F-48AC-A39E-3FCE46D9AABB   [indicate]
 ```
 
-### Кадр
+### Frame
 
 ```
-FB BF 01 <len16 BE = len(тело) + 4> <тело>
-тело = protobuf Message + 0x01 + 0xED
+FB BF 01 <len16 BE = len(body) + 4> <body>
+body = protobuf Message + 0x01 + 0xED
 ```
 
-Проверка на перехваченном кадре `{"co":1}`: тело 25 байт, `len16 = 0x1d = 29 = 25 + 4`,
-общий размер кадра 30 байт.
+Check on the intercepted frame `{"co":1}`: body 25 bytes, `len16 = 0x1d = 29 = 25 + 4`,
+total frame size 30 bytes.
 
-`Message` — protobuf:
+`Message` is protobuf:
 
 ```
 field 1 (bytes): header
-    field 1 (varint): id        — 0 у хендшейка, 32 у команд; в ответе +1000
-    field 2 (varint): target    — счётчик сообщений, 1,2,3…; в ответе эхо
-    field 3 (varint): command   — 1 у запросов и ответов
+    field 1 (varint): id        — 0 for the handshake, 32 for commands; +1000 in the reply
+    field 2 (varint): target    — message counter, 1,2,3…; echoed in the reply
+    field 3 (varint): command   — 1 for requests and replies
 field 2 (bytes): body
-    field 1 (bytes): полезная нагрузка (JSON)
-    field 2 (varint): 168       — постоянно во всех командах
+    field 1 (bytes): payload (JSON)
+    field 2 (varint): 168       — constant in all commands
 ```
 
-### Передача по BLE
+### Transfer over BLE
 
-Кадр режется на куски по **12 байт**, к каждому добавляется хвост
-`<тег 2 байта><номер куска 2 байта BE>`:
+The frame is cut into chunks of **12 bytes**, and each one gets a tail
+`<tag, 2 bytes><chunk number, 2 bytes BE>`:
 
 ```
-кусок = 12 байт кадра + тег + seq
+chunk = 12 bytes of the frame + tag + seq
 ```
 
-- тег у запросов: `3D A0` (постоянный);
-- тег у ответов робота: свой на каждое сообщение (`1F 64`, `7E 35`, `11 53` …),
-  на приём не влияет — отбрасывается;
-- `seq` начинается с 1 для каждого нового сообщения.
+- the tag of requests: `3D A0` (constant);
+- the tag of the robot's replies: its own for each message (`1F 64`, `7E 35`, `11 53` …),
+  it does not affect reception and is dropped;
+- `seq` starts from 1 for each new message.
 
-Пример (хендшейк, 4 куска):
+Example (handshake, 4 chunks):
 
 ```
 fbbf0100260a060800100120 3da0 0001
@@ -237,84 +237,84 @@ fbbf0100260a060800100120 3da0 0001
 0101ed                   3da0 0004
 ```
 
-### Хендшейк
+### Handshake
 
-Запрос (то, что шлёт приложение; `id=0, target=1, command=1`):
+Request (what the app sends; `id=0, target=1, command=1`):
 
 ```
 0a 06 08 00 10 01 20 01            header
-12 16                               body (22 байта)
-   0a 02 7a 68                     field1 = "zh"        (язык)
-   12 07 76 32 2e 32 2e 31 31      field2 = "v2.2.11"   (версия приложения)
+12 16                               body (22 bytes)
+   0a 02 7a 68                     field1 = "zh"        (language)
+   12 07 76 32 2e 32 2e 31 31      field2 = "v2.2.11"   (app version)
    18 f2 09                        field3 = 1266        (versionCode)
-   22 02 43 4e                     field4 = "CN"        (страна)
+   22 02 43 4e                     field4 = "CN"        (country)
    28 01                           field5 = 1
 ```
 
-Ответ робота (`id=1000, command=1`):
+The robot's reply (`id=1000, command=1`):
 
 ```
 field1 = 1                  isSuccess
-field3 = "US"               страна
-field5 = "v0.0.0"           версия
+field3 = "US"               country
+field5 = "v0.0.0"           version
 field6 = 2
-field9 = "<UUID>"           идентификатор сессии, напр. 00000000-0000-0000-0000-000000000000
+field9 = "<UUID>"           session identifier, e.g. 00000000-0000-0000-0000-000000000000
 field10 = "0"
 ```
 
-**Проверено:** этот хендшейк, отправленный с Mac через CoreBluetooth, робот принимает
-и отвечает `isSuccess=1` + UUID сессии. То есть сторонний клиент проходит авторизацию
-без аккаунта и без приложения.
+**Checked:** the robot accepts this handshake when it is sent from a Mac through CoreBluetooth,
+and replies with `isSuccess=1` + a session UUID. So a third-party client passes authorization
+without an account and without the app.
 
-### Команды
+### Commands
 
-Формат: `header{id:32, target:N, command:1}`, тело — JSON `{"co":<код>, ...}`,
-ответ — `{"co":<код+100>, "cd":<код результата>}`.
+Format: `header{id:32, target:N, command:1}`, the body is JSON `{"co":<code>, ...}`,
+the reply is `{"co":<code+100>, "cd":<result code>}`.
 
-Известные коды (из перехваченной сессии настройки):
+Known codes (from an intercepted setup session):
 
-| co | что | ответ |
+| co | what | reply |
 |---|---|---|
-| 1 | начать скан Wi-Fi | 101, поток `{"co":101,"p":"[{l,s,b,c,o,u,g}]"}` |
-| 4 | таймзона/страна/город `{"co":4,"timezone":…,"countryCode":…,"city":…}` | 104 `{"co":104,"cd":0}` |
-| 5 | статус `{"co":5}` | 105 `{"co":105,"cd":0,"sim","wio","mio","wsc"}` |
-| 9 | выдать agent-токен `{"co":9,"s":"1","agentToken":"…"}` | 109 |
+| 1 | start a Wi-Fi scan | 101, a stream of `{"co":101,"p":"[{l,s,b,c,o,u,g}]"}` |
+| 4 | time zone/country/city `{"co":4,"timezone":…,"countryCode":…,"city":…}` | 104 `{"co":104,"cd":0}` |
+| 5 | status `{"co":5}` | 105 `{"co":105,"cd":0,"sim","wio","mio","wsc"}` |
+| 9 | issue an agent token `{"co":9,"s":"1","agentToken":"…"}` | 109 |
 
-Коды движения и действий в перехвате **не встречались** — они уходят через облако.
-По схемам UBTECH (`mini` SDK) движения описываются как
-`MoveRobotRequest{direction(1), step(2)}`, направления: `1` влево, `2` вправо,
-`3` вперёд, `4` назад; в SDK это команда `2`.
+Movement and action codes **did not appear** in the capture: they go through the cloud.
+In UBTECH's schemas (the `mini` SDK) movements are described as
+`MoveRobotRequest{direction(1), step(2)}`, directions: `1` left, `2` right,
+`3` forward, `4` back; in the SDK this is command `2`.
 
-## 5. MQTT-канал команд (работает, проверено)
+## 5. MQTT command channel (works, checked)
 
-Пока робот привязан и онлайн, команды идут не по BLE и не по REST, а по MQTT:
+While the robot is bound and online, commands go neither over BLE nor over REST, but over MQTT:
 
 ```
 host:  47.236.252.76
 port:  8884
-TLS:   да, TLS 1.3, SNI zxlab-sg.ubtrobot.com   (открытым текстом брокер рвёт соединение)
+TLS:   yes, TLS 1.3, SNI zxlab-sg.ubtrobot.com   (the broker drops a plaintext connection)
 ```
 
-MQTT v5, `clean start`, session expiry 7200. Параметры CONNECT (из перехвата):
+MQTT v5, `clean start`, session expiry 7200. CONNECT parameters (from the capture):
 
 ```
 clientId: <user-id>_<device-id>
 username: 980020054&<user-id>&2
-password: <тот же токен сессии, что и в authorization>
+password: <the same session token as in authorization>
 ```
 
-Топики:
+Topics:
 
 ```
-/wukong2/<serial>/command                 ← команды роботу
-/wukong2/<serial>/command_response        ← ответы
+/wukong2/<serial>/command                 ← commands to the robot
+/wukong2/<serial>/command_response        ← replies
 /wukong2/<serial>/event
 /wukong2/<serial>/command_response_program
 /wukong2/<serial>/event_program
-/<serial>/onlinestatus                    ← события брокера (EMQX)
+/<serial>/onlinestatus                    ← broker events (EMQX)
 ```
 
-Полезная нагрузка — protobuf:
+The payload is protobuf:
 
 ```
 Message {
@@ -323,134 +323,134 @@ Message {
       field 2 (varint): sequence
       field 3 (varint): timestamp_ms
   }
-  field 2 (bytes): body        // своя схема у каждой команды
+  field 2 (bytes): body        // each command has its own schema
 }
 ```
 
-Найденные команды:
+Commands found:
 
-| cmd | что | тело |
+| cmd | what | body |
 |---|---|---|
-| 68 | статус Wi-Fi | пусто; ответ содержит SSID, версию, коды |
-| 696 | инфо об устройстве | пусто; ответ `AlphaMiniDX / android / v1.2.0.1` |
-| **319** | **воспроизвести действие** | `{1: xml-имя, 2: 0, 3: 0, 4: url архива, 5: md5}` |
-| **707** | **движение** | `{1: {1: направление, 2: скорость}}` |
-| 4001 | «я тут» — телефон сообщает свой IP | `{1: "<IP телефона>", 2: 43048, 3: 0}` |
-| 704 / 705 | данные пользователя | `{1: {1: {1: "<user-id>"}}}` |
-| 312 / 326 | служебные запросы | отвечают пакетами инфо об устройстве |
+| 68 | Wi-Fi status | empty; the reply contains the SSID, version, codes |
+| 696 | device info | empty; reply `AlphaMiniDX / android / v1.2.0.1` |
+| **319** | **play an action** | `{1: xml name, 2: 0, 3: 0, 4: archive url, 5: md5}` |
+| **707** | **movement** | `{1: {1: direction, 2: speed}}` |
+| 4001 | "I am here": the phone reports its IP | `{1: "<phone IP>", 2: 43048, 3: 0}` |
+| 704 / 705 | user data | `{1: {1: {1: "<user-id>"}}}` |
+| 312 / 326 | service requests | they reply with device info packets |
 
-**Проверено вживую с Mac:**
+**Checked live from a Mac:**
 
-- `cmd 68` → робот ответил статусом Wi-Fi (`<SSID>`, `v1.2.0.1`);
-- `cmd 319` с `dance_0002.xml` → робот **станцевал Shaolin Hero**. Телефон и приложение при этом закрыты.
+- `cmd 68` → the robot replied with the Wi-Fi status (`<SSID>`, `v1.2.0.1`);
+- `cmd 319` with `dance_0002.xml` → the robot **danced Shaolin Hero**. The phone and the app were closed at the time.
 
-Инструмент: `tools/robotctl.py` (см. раздел 7). Каталог всех 41 действий —
-`tools/actions.json`, получен из ответа `/wukong2-server/action/resource/all`.
+The tool: `tools/robotctl.py` (see section 7). The catalog of all 41 actions is
+`tools/actions.json`, taken from the response of `/wukong2-server/action/resource/all`.
 
-Что пока не разобрано:
+Not worked out so far:
 
-- встроенные действия (`.ubx`: Nod, Bow, Sit, Scared…) идут **без url и md5** — для них
-  в команде `319` второе поле равно `1`, поля 4–5 пустые (проверено на `Scared`);
-- команда синтеза речи (TTS) в MQTT не встречалась: приложение шлёт «Text Broadcast»
-  через Tencent TRTC (`43.130.137.30/liteav`), это отдельный транспорт;
-- подпись `x-ubt-sign` для REST не разобрана, поэтому свои REST-запросы получают 403
-  (но для управления это не нужно — MQTT работает).
+- built-in actions (`.ubx`: Nod, Bow, Sit, Scared…) are sent **without url and md5**: for them
+  the second field of command `319` is `1` and fields 4–5 are empty (checked on `Scared`);
+- a speech synthesis (TTS) command did not appear in MQTT: the app sends "Text Broadcast"
+  through Tencent TRTC (`43.130.137.30/liteav`), which is a separate transport;
+- the `x-ubt-sign` signature for REST is not worked out, so our own REST requests get 403
+  (but this is not needed for control: MQTT works).
 
-## 6. Что не сработало (чтобы не повторять)
+## 6. What did not work (so as not to repeat it)
 
-- **Порт 8800/8801** — SDK и сервис пакетов UBTECH. На этом экземпляре не подняты
-  никогда, в том числе после перезагрузки. Через них включался ADB (`switch_adb`) —
-  но только на dev-юнитах.
-- **Включение ADB из приложения** — функции нет в коде.
-- **Старое приложение `com.ubttechinc.alpha.mini`** (первая Mini) — код упакован
-  ijiami (`assets/ijiami.dat`), статически не читается; робота ищет по именам
-  `_Mini_/_Dedu_/_Edu_/_Kor_`, а наш объявляется как `_GLOWK_` — скорее всего не увидит.
-- **Android-эмулятор** — Bluetooth в нём виртуальный (rootcanal, MAC `01:00:00:BB:BB:BB`),
-  к радио Mac не подключён, реальных устройств не видит; плюс образ 64-битный, а APK
-  32-битный.
-- **blutter (разбор Flutter-снапшота)** — не поддерживает 32-битный ARM
+- **Port 8800/8801**: UBTECH's SDK and package service. On this unit they are never
+  up, not even after a reboot. ADB used to be turned on through them (`switch_adb`),
+  but only on dev units.
+- **Turning ADB on from the app**: the function is not in the code.
+- **The old app `com.ubttechinc.alpha.mini`** (first Mini): the code is packed with
+  ijiami (`assets/ijiami.dat`) and cannot be read statically; it looks for a robot by the names
+  `_Mini_/_Dedu_/_Edu_/_Kor_`, while ours advertises itself as `_GLOWK_`, so most likely it will not see it.
+- **Android emulator**: its Bluetooth is virtual (rootcanal, MAC `01:00:00:BB:BB:BB`),
+  not connected to the Mac's radio, and does not see real devices; besides, the image is 64-bit and the APK
+  is 32-bit.
+- **blutter (Flutter snapshot analysis)**: does not support 32-bit ARM
   (`assert: Unsupport architecture: EM_ARM`).
-- **libmtp на macOS** — не захватывает MTP-интерфейс, его держит системный PTP-стек.
-- **Команды по BLE на привязанном роботе** — `{"co":5}`, `{"co":4}`, `{"co":1}` уходят
-  (запись подтверждается), но робот не отвечает. Отвечает только на хендшейк, и то
-  в окне после перезагрузки: два раза ответил, потом замолчал до следующего ребута.
-- **Хендшейк по BLE без окна** — после привязки и в непривязанном состоянии робот
-  подключается, принимает запись, но на хендшейк не отвечает.
-- **REST-запросы своим клиентом** — 403: сервер требует подпись `x-ubt-sign`,
-  алгоритм которой не разобран. Для управления не нужно, команды идут по MQTT.
-- **TTS через MQTT** — текст, отправленный в команды `605`, `312`, `326`, робот
-  не озвучил. «Text Broadcast» в приложении идёт через Tencent TRTC
-  (`43.130.137.30/liteav`), а не через MQTT.
-- ~~Встроенные действия `.ubx`~~ — **решено**: у них нет `actionUrl`/`md5`, но команда
-  `319` работает, если во втором поле поставить `1` (а не `0`) и оставить поля 4–5 пустыми.
-  Проверено на `Scared`. `robotctl.py` ставит этот флаг сам, когда у действия нет ссылки.
-- **Отвязка робота** — не открывает доступ, а закрывает: робот уходит из Wi-Fi целиком
-  (нет ICMP, нет портов), остаётся только BLE.
+- **libmtp on macOS**: cannot claim the MTP interface, the system PTP stack holds it.
+- **Commands over BLE on a bound robot**: `{"co":5}`, `{"co":4}`, `{"co":1}` are sent
+  (the write is acknowledged), but the robot does not reply. It replies only to the handshake, and even that
+  only in a window after a reboot: it replied twice, then went silent until the next reboot.
+- **BLE handshake outside the window**: after binding and in the unbound state the robot
+  connects and accepts the write, but does not reply to the handshake.
+- **REST requests from our own client**: 403, the server requires the `x-ubt-sign` signature,
+  whose algorithm is not worked out. Not needed for control, commands go over MQTT.
+- **TTS over MQTT**: the robot did not speak the text sent in commands `605`, `312`, `326`.
+  "Text Broadcast" in the app goes through Tencent TRTC
+  (`43.130.137.30/liteav`), not through MQTT.
+- ~~Built-in `.ubx` actions~~: **solved**. They have no `actionUrl`/`md5`, but command
+  `319` works if the second field is set to `1` (not `0`) and fields 4–5 are left empty.
+  Checked on `Scared`. `robotctl.py` sets this flag by itself when an action has no link.
+- **Unbinding the robot**: does not open access, it closes it. The robot leaves Wi-Fi completely
+  (no ICMP, no ports), only BLE remains.
 
-## 7. Инструменты
+## 7. Tools
 
-В `tools/`:
+In `tools/`:
 
-| файл | что делает |
+| file | what it does |
 |---|---|
-| **`robotctl.py`** | **управление роботом по MQTT с любой машины: `info`, `actions`, `action "<имя>"`, `walk <dir> <speed>`, `cmd <номер>`** |
-| `actions.json` | каталог всех 41 действия (имя, xml, url, md5, длительность) из облака |
-| `blescan.swift` | сканирует BLE и печатает найденные устройства |
-| `bleclient.swift` | подключается к роботу, шлёт хендшейк, печатает ответы |
-| `decode_pklg.py` | разбирает HCI-лог из sysdiagnose (`.pklg`) и печатает кадры робота |
-| `enable_adb.py` | пытается включить ADB через сервис 8801 (на этом экземпляре бесполезно) |
+| **`robotctl.py`** | **controls the robot over MQTT from any machine: `info`, `actions`, `action "<name>"`, `walk <dir> <speed>`, `cmd <number>`** |
+| `actions.json` | catalog of all 41 actions (name, xml, url, md5, duration) from the cloud |
+| `blescan.swift` | scans BLE and prints the devices found |
+| `bleclient.swift` | connects to the robot, sends the handshake, prints the replies |
+| `decode_pklg.py` | parses the HCI log from a sysdiagnose (`.pklg`) and prints the robot's frames |
+| `enable_adb.py` | tries to turn ADB on through the 8801 service (useless on this unit) |
 
-Сборка и запуск:
+Build and run:
 
 ```bash
-python3 tools/robotctl.py actions                 # список действий
-python3 tools/robotctl.py info                    # статус Wi-Fi
-python3 tools/robotctl.py action "Little Bounce"  # запустить действие по имени
-python3 tools/robotctl.py walk 3 8                # шаг: 1 влево, 2 вправо, 3 вперёд, 4 назад
+python3 tools/robotctl.py actions                 # list of actions
+python3 tools/robotctl.py info                    # Wi-Fi status
+python3 tools/robotctl.py action "Little Bounce"  # start an action by name
+python3 tools/robotctl.py walk 3 8                # step: 1 left, 2 right, 3 forward, 4 back
 
 swiftc -O tools/blescan.swift -o /tmp/blescan && /tmp/blescan
 swiftc -O tools/bleclient.swift -o /tmp/bleclient && /tmp/bleclient
-python3 tools/decode_pklg.py <путь к bluetoothd-hci-latest.pklg>
+python3 tools/decode_pklg.py <path to bluetoothd-hci-latest.pklg>
 ```
 
-`robotctl.py` берёт креды из `~/.robot-session.json` (вне репозитория, права 600).
-Когда токен протухнет: включить на телефоне прокси mitmproxy в режиме WireGuard,
-открыть приложение и заново снять `authorization` и MQTT-параметры из лога.
+`robotctl.py` takes its credentials from `~/.robot-session.json` (outside the repository, mode 600).
+When the token expires: turn on the mitmproxy proxy in WireGuard mode on the phone,
+open the app and take `authorization` and the MQTT parameters from the log again.
 
-Как снять лог с iPhone: профиль логирования Bluetooth с
-`developer.apple.com/bug-reporting/profiles-and-logs/?name=bluetooth`, затем
-sysdiagnose (обе кнопки громкости + боковая, коротко), внутри архива —
+How to take a log from an iPhone: the Bluetooth logging profile from
+`developer.apple.com/bug-reporting/profiles-and-logs/?name=bluetooth`, then
+a sysdiagnose (both volume buttons + the side button, briefly); inside the archive it is
 `logs/Bluetooth/bluetoothd-hci-latest.pklg`.
 
-## 8. Публичные источники и что в них есть
+## 8. Public sources and what is in them
 
-| Источник | Что даёт |
+| Source | What it gives |
 |---|---|
-| [Разбор 悟空2, eefocus](https://www.eefocus.com/video/2045445.html), [icpdf](https://www.icpdf.com/tech/3384.html) (июль 2026) | Полная аппаратная схема: RK3566, RK809-5, LPDDR4, eMMC 32 ГБ, RTL8822CS (Wi-Fi+BT 5.0), GD32F303 как моторный сопроцессор, 14 сервоприводов на GD32E230. Фотографии платы — полезны для поиска UART |
-| [ROAD平台](https://road.ubtrobot.com/documentation.html) | Официальная платформа разработчика UBTECH. Прямо сказано: «目前控制台已适配了悟空机器人» — адаптирован **только первый 悟空**. Контакт: `ROAD_Platform@ubtrobot.com` |
-| [dev.ubtrobot.com](https://dev.ubtrobot.com/opencenter/sdk/guide) | Регистрация «UBT developer» и загрузка приложений — для Alpha 2 (первое поколение) |
-| [docs.ubtrobot.com/alphamini](https://docs.ubtrobot.com/alphamini/) | SDK первой Mini: Android OpenSDK (`mini-outer-sdk.jar`) и Python-SDK. Здесь же `switch_adb()` и [картинка с 10 тапами](https://docs.ubtrobot.com/alphamini/pic/debug.png) |
-| [APKPure: 悟空机器人](https://apkpure.com/wu-kong-ji-qi-ren/com.ubttechinc.alpha.mini) | Приложение первой Mini (`com.ubttechinc.alpha.mini`), код упакован ijiami |
+| [悟空2 teardown, eefocus](https://www.eefocus.com/video/2045445.html), [icpdf](https://www.icpdf.com/tech/3384.html) (July 2026) | The full hardware layout: RK3566, RK809-5, LPDDR4, eMMC 32 GB, RTL8822CS (Wi-Fi+BT 5.0), GD32F303 as the motor coprocessor, 14 servos on GD32E230. The photos of the board are useful for finding the UART |
+| [ROAD平台](https://road.ubtrobot.com/documentation.html) | UBTECH's official developer platform. It says directly: «目前控制台已适配了悟空机器人», that is, **only the first 悟空** is supported. Contact: `ROAD_Platform@ubtrobot.com` |
+| [dev.ubtrobot.com](https://dev.ubtrobot.com/opencenter/sdk/guide) | "UBT developer" registration and app uploads, for Alpha 2 (first generation) |
+| [docs.ubtrobot.com/alphamini](https://docs.ubtrobot.com/alphamini/) | The SDK of the first Mini: Android OpenSDK (`mini-outer-sdk.jar`) and the Python SDK. `switch_adb()` and the [picture with the 10 taps](https://docs.ubtrobot.com/alphamini/pic/debug.png) are here too |
+| [APKPure: 悟空机器人](https://apkpure.com/wu-kong-ji-qi-ren/com.ubttechinc.alpha.mini) | The app of the first Mini (`com.ubttechinc.alpha.mini`), the code is packed with ijiami |
 
-**Чего в публичных источниках нет:** ни одной инструкции «включить ADB на 悟空2 / AlphaMini 2».
-Всё, что находится по ADB, относится к первому поколению и к dev-юнитам. Официальный SDK
-для второго поколения не опубликован.
+**What public sources do not have:** a single instruction for "turning on ADB on 悟空2 / AlphaMini 2".
+Everything that can be found about ADB is about the first generation and dev units. The official SDK
+for the second generation has not been published.
 
-## 9. Куда двигаться дальше
+## 9. Where to go next
 
-1. **Поймать команды управления в офлайне.** Унести робота из зоны Wi-Fi: приложение
-   вынуждено работать по BLE (в нём есть офлайн-режим), нажать действия, снять
-   sysdiagnose. Это даёт точные коды действий и движения — безопасный путь.
-2. **Перебор кодов** `{"co":N}` по нашему BLE-каналу. Быстро, но в протоколе есть
-   команда сброса — рисковать только осознанно.
-3. **Заявка разработчика в UBTECH** — единственный путь к официальному SDK/ADB без разборки.
-   Писать на `ROAD_Platform@ubtrobot.com` и `ubtdeveloper@ubtrobot.com`: модель AlphaMini 2
-   (悟空2), серийник `$ROBOT_SERIAL`, просьба о dev-доступе / dev-сборке и SDK для
-   второго поколения. Платформа ROAD публично адаптирована только под первый 悟空.
-4. **UART на плате** (RK3566, обычно 3 контакта, 115200 8N1) — если нужен именно shell
-   и ADB, а не управление. Искать на основной плате рядом с RK3566, не на плате моторов
-   (там GD32F303). Фотографии платы есть в разборе (см. раздел 6).
-5. Облачный путь (перехват MQTT) — самый дорогой: TLS, возможен пиннинг сертификатов.
+1. **Catch the control commands offline.** Take the robot out of Wi-Fi range: the app
+   is forced to work over BLE (it has an offline mode), press actions, take
+   a sysdiagnose. This gives the exact action and movement codes, and it is the safe way.
+2. **Trying codes one by one**, `{"co":N}`, over our BLE channel. Fast, but the protocol has
+   a reset command: take this risk only knowingly.
+3. **A developer request to UBTECH**: the only way to the official SDK/ADB without disassembly.
+   Write to `ROAD_Platform@ubtrobot.com` and `ubtdeveloper@ubtrobot.com`: model AlphaMini 2
+   (悟空2), serial number `$ROBOT_SERIAL`, a request for dev access / a dev build and an SDK for
+   the second generation. The ROAD platform publicly supports only the first 悟空.
+4. **UART on the board** (RK3566, usually 3 contacts, 115200 8N1), if it is a shell
+   and ADB that is needed, not control. Look on the main board next to the RK3566, not on the motor board
+   (that one has the GD32F303). Photos of the board are in the teardown (see section 6).
+5. The cloud way (intercepting MQTT) is the most expensive: TLS, certificate pinning is possible.
 
-~~ADB по воздуху на этом экземпляре не просматривается ни одним из путей.~~ Устарело, см. раздел 0:
-в прошивке v1.6.0.3 ADB включается командой 308 по MQTT.
+~~ADB over the air is not in sight on this unit by any of the ways.~~ Out of date, see section 0:
+in firmware v1.6.0.3 ADB is turned on by command 308 over MQTT.

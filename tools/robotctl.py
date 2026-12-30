@@ -186,7 +186,7 @@ class Robot:
             except socket.timeout:
                 continue
             if not chunk:
-                print("брокер закрыл соединение")
+                print("the broker closed the connection")
                 return
             buffer += chunk
             while taken := take_packet(buffer):
@@ -249,7 +249,7 @@ def main() -> int:
                       f'/wukong2/{SERIAL}/event',
                       f'/{SERIAL}/onlinestatus'):
             robot.subscribe(topic)
-        print(f"слушаю топики робота {seconds} с — говори с ним, нажимай кнопки")
+        print(f"listening to the robot's topics for {seconds} s: talk to it, press its buttons")
         robot.watch(seconds)
         robot.close()
         return 0
@@ -269,7 +269,7 @@ def main() -> int:
         name, url, digest = catalog_entry(sys.argv[2])
         # Built-in .ubx actions have no archive to fetch; the app marks them with field 2 = 1.
         kind = 0 if url else 1
-        print(f"action: {name}  {url.rsplit('/', 1)[-1] or '(встроенное)'}  kind={kind}")
+        print(f"action: {name}  {url.rsplit('/', 1)[-1] or '(built-in)'}  kind={kind}")
         body = (field(1, name.encode()) + integer(2, kind) + integer(3, 0)
                 + field(4, url.encode()) + field(5, digest.encode()))
         robot.send(319, body, wait=60)
