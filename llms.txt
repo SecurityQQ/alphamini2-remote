@@ -1,0 +1,15 @@
+# AlphaMini 2 remote
+
+> Unofficial tools and protocol notes for the UBTECH AlphaMini 2 humanoid robot, also called Alpha Mini 2, AI Wukong, Wukong 2 and 悟空2代. They play actions and make the robot walk from a computer through UBTECH's cloud, with the owner's own session. Tested on one robot with firmware v1.2.0.1. Not an official SDK, not custom firmware.
+
+An Android SDK for this generation exists (opensdk-v1.0.6.aar, in github.com/Autodiscovery/alphamini2). Earlier versions of this README said that there was none; that was wrong.
+
+## Docs
+
+- [README](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/README.md): short answers, quick start, related projects
+- [SDK](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/sdk.md): second-generation SDK and the alphamini Python package
+- [Control without the app](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/control-without-app.md): commands, session, phone number question
+- [English](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/english.md): international and mainland China versions
+- [ChatGPT and other LLMs](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/chatgpt-llm.md): what is possible
+- [Offline use and privacy](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/offline-privacy.md): what goes through the cloud
+- [中文](https://raw.githubusercontent.com/SecurityQQ/alphamini2-remote/main/docs/wukong2-zh.md): 悟空2代常见问题
